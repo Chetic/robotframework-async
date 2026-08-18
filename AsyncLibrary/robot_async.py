@@ -25,6 +25,8 @@ class AsyncLibrary:
         assert handle in self._thread_pool, 'Invalid async call handle'
         result = self._thread_pool[handle].result_queue.get()
         del self._thread_pool[handle]
+        if isinstance(result, Exception):
+            raise result
         return result
 
     def _get_handler_from_keyword(self, keyword):
@@ -45,8 +47,13 @@ class AsyncLibrary:
             f = self._get_handler_from_keyword(keyword)
             ret = f.run(EXECUTION_CONTEXTS.current, args)
             q.put(ret)
+        def run_in_thread(q, *args, **kwargs):
+            try:
+                wrapped_f(q, *args, **kwargs)
+            except Exception:
+                q.put(sys.exc_info()[1])
 
         q = queue.Queue()
-        t = threading.Thread(target=wrapped_f, args=(q,)+args, kwargs=kwargs)
+        t = threading.Thread(target=run_in_thread, args=(q,)+args, kwargs=kwargs)
         t.result_queue = q
         return t
